@@ -1,34 +1,57 @@
 # Unity Quick Texture Tools
 
-Unity Quick Texture Tools is a lightweight editor package for common texture-processing workflows.
+## What This Tool Does
+Unity Quick Texture Tools provides fast, repeatable texture operations directly in Unity: invert RGB, generate mask maps, flip normal Y channel, and whiten textures while keeping alpha.
+
+## Why It Helps
+- Removes repetitive external image editor steps.
+- Generates consistent outputs for common material workflows.
+- Works on selected textures in batches.
 
 ## Features
-
-- Invert RGB channels for one or more textures
-- Build a Unity mask map from metallic/AO/detail/roughness inputs
-- Flip normal-map green (Y) channel
-- Whiten RGB while preserving alpha
-- Process textures from a dedicated window or right-click context menu
+- Invert RGB channels and keep alpha untouched.
+- Build mask map with channels:
+	- R = metallic
+	- G = ambient occlusion
+	- B = detail mask
+	- A = smoothness
+- Flip normal map green channel for DirectX/OpenGL conversion workflows.
+- Whiten RGB while preserving alpha.
+- Context menu support on selected textures.
 
 ## Installation
+### Option A: Add from Git URL
+1. Open Unity Package Manager.
+2. Click + then Add package from git URL.
+3. Paste this package repository URL.
 
-### Local package
+### Option B: Local package folder
+1. Copy `unity-quick-texture-tools` into your project's `Packages` folder.
+2. Reopen Unity or wait for package refresh.
 
-1. Place `unity-quick-texture-tools` inside your Unity project's `Packages` folder.
-2. Open Unity. The package is discovered automatically.
+## How To Use
+Window entry: `Tools/Unity Quick Texture Tools`
 
-### Git URL package
+Context menu entries on selected textures:
+- `Assets/Unity Quick Texture Tools/Invert`
+- `Assets/Unity Quick Texture Tools/Normal Y-Flip`
+- `Assets/Unity Quick Texture Tools/Whiten`
+- `Assets/Unity Quick Texture Tools/Mask Map...`
 
-1. Open `Window > Package Manager`.
-2. Click `+ > Add package from git URL...`.
-3. Enter your repository URL that contains this package.
+Typical process:
+1. Select texture(s).
+2. Choose operation from the tool window or context menu.
+3. New PNG files are generated with suffixes like `_Inverted`, `_YFlipped`, `_Whitened`, or custom mask map name.
 
-## Usage
-
-- Open from `Tools/Unity Quick Texture Tools`
-- Or right-click textures in the Project window and use `Unity Quick Texture Tools`
+## Example Workflow
+1. Select metallic, AO, detail mask, and roughness textures.
+2. Open Mask Map tab.
+3. Assign channels and enable/disable roughness inversion for smoothness.
+4. Generate and use output in your material.
 
 ## Notes
+- Textures may be temporarily switched to readable during processing and restored.
+- Source files are not overwritten.
 
-- Source textures may be made readable temporarily while processing.
-- Outputs are written as new PNG files and never overwrite the original texture.
+## License
+See `LICENSE.md` in this package.
