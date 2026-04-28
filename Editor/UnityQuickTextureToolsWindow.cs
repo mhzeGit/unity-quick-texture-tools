@@ -43,6 +43,147 @@ namespace UnityQuickTextureTools.Editor
             win._maskExportName = $"{name}_MaskMap";
         }
 
+        public static void OpenWithMaskMapAuto(Texture2D texture)
+        {
+            var win = GetWindow<UnityQuickTextureToolsWindow>("Unity Quick Texture Tools");
+            win.minSize = new Vector2(380, 320);
+            win._activeTab = Tab.MaskMap;
+            AutoDetectMaskTextures(texture, out win._maskMetallic, out win._maskRoughness, out win._maskAO, out win._maskDetailMask);
+            Texture2D reference = win._maskMetallic ?? win._maskRoughness ?? win._maskAO ?? win._maskDetailMask ?? texture;
+            string name = Path.GetFileNameWithoutExtension(AssetDatabase.GetAssetPath(reference));
+            // Strip common channel suffixes to build a clean base name
+            win._maskExportName = $"{StripChannelSuffix(name)}_MaskMap";
+        }
+
+        public static void OpenWithMaskMapAsMetallic(Texture2D texture)
+        {
+            var win = GetWindow<UnityQuickTextureToolsWindow>("Unity Quick Texture Tools");
+            win.minSize = new Vector2(380, 320);
+            win._activeTab = Tab.MaskMap;
+            win._maskMetallic = texture;
+            string name = Path.GetFileNameWithoutExtension(AssetDatabase.GetAssetPath(texture));
+            win._maskExportName = $"{StripChannelSuffix(name)}_MaskMap";
+        }
+
+        public static void OpenWithMaskMapAsRoughness(Texture2D texture)
+        {
+            var win = GetWindow<UnityQuickTextureToolsWindow>("Unity Quick Texture Tools");
+            win.minSize = new Vector2(380, 320);
+            win._activeTab = Tab.MaskMap;
+            win._maskRoughness = texture;
+            win._invertSmoothness = true; // roughness → invert to smoothness by default
+            string name = Path.GetFileNameWithoutExtension(AssetDatabase.GetAssetPath(texture));
+            win._maskExportName = $"{StripChannelSuffix(name)}_MaskMap";
+        }
+
+        public static void OpenWithMaskMapAsAO(Texture2D texture)
+        {
+            var win = GetWindow<UnityQuickTextureToolsWindow>("Unity Quick Texture Tools");
+            win.minSize = new Vector2(380, 320);
+            win._activeTab = Tab.MaskMap;
+            win._maskAO = texture;
+            string name = Path.GetFileNameWithoutExtension(AssetDatabase.GetAssetPath(texture));
+            win._maskExportName = $"{StripChannelSuffix(name)}_MaskMap";
+        }
+
+        public static void OpenWithMaskMapAsDetailMask(Texture2D texture)
+        {
+            var win = GetWindow<UnityQuickTextureToolsWindow>("Unity Quick Texture Tools");
+            win.minSize = new Vector2(380, 320);
+            win._activeTab = Tab.MaskMap;
+            win._maskDetailMask = texture;
+            string name = Path.GetFileNameWithoutExtension(AssetDatabase.GetAssetPath(texture));
+            win._maskExportName = $"{StripChannelSuffix(name)}_MaskMap";
+        }
+
+        // ─── Auto-detection ──────────────────────────────────────────────────────
+
+        private static readonly string[] MetallicKeywords  = { "metallic", "metalness", "metal", "_met", "_m" };
+        private static readonly string[] RoughnessKeywords = { "roughness", "rough", "smoothness", "smooth", "_r", "_s" };
+        private static readonly string[] AOKeywords        = { "ambientocclusion", "ambient_occlusion", "occlusion", "_ao", "ao" };
+        private static readonly string[] DetailKeywords    = { "detailmask", "detail_mask", "_dm", "_detail", "detail" };
+
+        /// <summary>
+        /// Scans the folder containing <paramref name="sourceTexture"/> and tries to fill each mask slot
+        /// by matching common naming conventions in the texture file names.
+        /// </summary>
+        private static void AutoDetectMaskTextures(
+            Texture2D sourceTexture,
+            out Texture2D metallic,
+            out Texture2D roughness,
+            out Texture2D ao,
+            out Texture2D detailMask)
+        {
+            metallic    = null;
+            roughness   = null;
+            ao          = null;
+            detailMask  = null;
+
+            string sourcePath = AssetDatabase.GetAssetPath(sourceTexture);
+            string folder = Path.GetDirectoryName(sourcePath);
+
+            // Gather all texture assets in the same folder
+            string[] guids = AssetDatabase.FindAssets("t:Texture2D", new[] { folder });
+            var candidates = guids
+                .Select(g => AssetDatabase.GUIDToAssetPath(g))
+                .Where(p => Path.GetDirectoryName(p).Replace('\\', '/') == folder.Replace('\\', '/'))
+                .Select(p => (path: p, nameLower: Path.GetFileNameWithoutExtension(p).ToLowerInvariant()))
+                .ToList();
+
+            // Score a filename against a keyword list (higher = better match)
+            int Score(string nameLower, string[] keywords)
+            {
+                int best = 0;
+                foreach (var kw in keywords)
+                {
+                    if (nameLower.EndsWith(kw))          best = Mathf.Max(best, 3);
+                    else if (nameLower.Contains(kw))     best = Mathf.Max(best, 2);
+                    else if (nameLower.EndsWith(kw.TrimStart('_'))) best = Mathf.Max(best, 1);
+                }
+                return best;
+            }
+
+            var used = new System.Collections.Generic.HashSet<string>();
+
+            Texture2D BestMatch(string[] keywords)
+            {
+                var ranked = candidates
+                    .Where(c => !used.Contains(c.path))
+                    .Select(c => (c.path, score: Score(c.nameLower, keywords)))
+                    .Where(c => c.score > 0)
+                    .OrderByDescending(c => c.score)
+                    .FirstOrDefault();
+
+                if (ranked.path == null) return null;
+                used.Add(ranked.path);
+                return AssetDatabase.LoadAssetAtPath<Texture2D>(ranked.path);
+            }
+
+            // Fill slots in priority order (most-specific keywords first)
+            metallic   = BestMatch(MetallicKeywords);
+            ao         = BestMatch(AOKeywords);
+            detailMask = BestMatch(DetailKeywords);
+            roughness  = BestMatch(RoughnessKeywords);
+        }
+
+        /// <summary>Removes common channel suffixes so the export name is clean.</summary>
+        private static string StripChannelSuffix(string baseName)
+        {
+            string[] suffixes = {
+                "_Metallic", "_Metal", "_Met", "_M",
+                "_Roughness", "_Rough", "_R",
+                "_Smoothness", "_Smooth", "_S",
+                "_AmbientOcclusion", "_Occlusion", "_AO",
+                "_DetailMask", "_Detail", "_DM", "_D"
+            };
+            foreach (var s in suffixes)
+            {
+                if (baseName.EndsWith(s, System.StringComparison.OrdinalIgnoreCase))
+                    return baseName.Substring(0, baseName.Length - s.Length);
+            }
+            return baseName;
+        }
+
         private static Texture2D[] GetSelectedTextures()
         {
             return Selection.objects
@@ -54,8 +195,18 @@ namespace UnityQuickTextureTools.Editor
         [MenuItem("Assets/Unity Quick Texture Tools/Invert", true)]
         [MenuItem("Assets/Unity Quick Texture Tools/Normal Y-Flip", true)]
         [MenuItem("Assets/Unity Quick Texture Tools/Whiten", true)]
-        [MenuItem("Assets/Unity Quick Texture Tools/Mask Map...", true)]
         private static bool ValidateTextureSelected()
+        {
+            return GetSelectedTextures().Length > 0;
+        }
+
+        // Validate all Mask Map sub-menu items with a single method
+        [MenuItem("Assets/Unity Quick Texture Tools/Mask Map/Auto Set Textures", true)]
+        [MenuItem("Assets/Unity Quick Texture Tools/Mask Map/Set as Metallic", true)]
+        [MenuItem("Assets/Unity Quick Texture Tools/Mask Map/Set as Roughness", true)]
+        [MenuItem("Assets/Unity Quick Texture Tools/Mask Map/Set as Ambient Occlusion", true)]
+        [MenuItem("Assets/Unity Quick Texture Tools/Mask Map/Set as Detail Mask", true)]
+        private static bool ValidateMaskMapMenu()
         {
             return GetSelectedTextures().Length > 0;
         }
@@ -78,10 +229,36 @@ namespace UnityQuickTextureTools.Editor
             ProcessTextures(GetSelectedTextures().Cast<Object>().ToArray(), WhitenPixels, "Whitening", "_Whitened");
         }
 
-        [MenuItem("Assets/Unity Quick Texture Tools/Mask Map...")]
-        private static void ContextMaskMap()
+        // ─── Mask Map sub-menu ───────────────────────────────────────────────────
+
+        [MenuItem("Assets/Unity Quick Texture Tools/Mask Map/Auto Set Textures")]
+        private static void ContextMaskMapAuto()
         {
-            OpenWithMaskMap(GetSelectedTextures()[0]);
+            OpenWithMaskMapAuto(GetSelectedTextures()[0]);
+        }
+
+        [MenuItem("Assets/Unity Quick Texture Tools/Mask Map/Set as Metallic")]
+        private static void ContextMaskMapAsMetallic()
+        {
+            OpenWithMaskMapAsMetallic(GetSelectedTextures()[0]);
+        }
+
+        [MenuItem("Assets/Unity Quick Texture Tools/Mask Map/Set as Roughness")]
+        private static void ContextMaskMapAsRoughness()
+        {
+            OpenWithMaskMapAsRoughness(GetSelectedTextures()[0]);
+        }
+
+        [MenuItem("Assets/Unity Quick Texture Tools/Mask Map/Set as Ambient Occlusion")]
+        private static void ContextMaskMapAsAO()
+        {
+            OpenWithMaskMapAsAO(GetSelectedTextures()[0]);
+        }
+
+        [MenuItem("Assets/Unity Quick Texture Tools/Mask Map/Set as Detail Mask")]
+        private static void ContextMaskMapAsDetailMask()
+        {
+            OpenWithMaskMapAsDetailMask(GetSelectedTextures()[0]);
         }
 
         private void OnGUI()
